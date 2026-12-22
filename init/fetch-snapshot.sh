@@ -61,10 +61,34 @@ fi
 # Setup env file
 cp "/data/snapshot/megaeth-rpc-${CHAIN_VERSION_TAG}/${NETWORK}/environment.sh" /data/environment.sh
 
-grep -q '^MEGARETH_BOOTSTRAP_POLICY=' /data/environment.sh \
-  && sed -i "s|^MEGARETH_BOOTSTRAP_POLICY=.*|MEGARETH_BOOTSTRAP_POLICY=$MEGARETH_BOOTSTRAP_POLICY|" /data/environment.sh \
-  || echo "MEGARETH_BOOTSTRAP_POLICY=$MEGARETH_BOOTSTRAP_POLICY" >> /data/environment.sh
+# Set KEY=VALUE in environment.sh, replacing an existing entry or appending one.
+set_env() {
+    local key="$1" value="$2"
+    if grep -q "^${key}=" /data/environment.sh; then
+        sed -i "s|^${key}=.*|${key}=${value}|" /data/environment.sh
+    else
+        echo "${key}=${value}" >> /data/environment.sh
+    fi
+}
 
-grep -q '^MEGARETH_ROLLUP_SEQUENCER=' /data/environment.sh \
-  && sed -i "s|^MEGARETH_ROLLUP_SEQUENCER=.*|MEGARETH_ROLLUP_SEQUENCER=$MEGARETH_ROLLUP_SEQUENCER|" /data/environment.sh \
-  || echo "MEGARETH_ROLLUP_SEQUENCER=$MEGARETH_ROLLUP_SEQUENCER" >> /data/environment.sh
+set_env MEGARETH_BOOTSTRAP_POLICY "${MEGARETH_BOOTSTRAP_POLICY}"
+set_env MEGARETH_ROLLUP_SEQUENCER "${MEGARETH_ROLLUP_SEQUENCER}"
+
+# v2.3.2+: upstream peers are found through DNS, so the old sync nodes (trusted peers) are dropped.
+# MEGARETH_RPC_MAX_SUBSCRIPTIONS_PER_CONNECTION is ignored from v2.3.2 on (renamed to ..._MAX_SUBS_PER_CONN).
+sed -i '/^MEGARETH_TRUSTED_PEERS=/d; /^MEGARETH_RPC_MAX_SUBSCRIPTIONS_PER_CONNECTION=/d' /data/environment.sh
+
+# Default the DNS discovery tree from NETWORK unless MEGARETH_DNS_LINK is set explicitly.
+if [[ -z "${MEGARETH_DNS_LINK:-}" ]]; then
+    case "${NETWORK}" in
+        mainnet) MEGARETH_DNS_LINK="enrtree://ALZ6GOAYSEBVSTX34UYWXS5B2KYQVV53BNLJKJK4FZKJUQKOBEBX2@bootnodes.megaeth.com" ;;
+        testnet) MEGARETH_DNS_LINK="enrtree://AOBXCBBDR5HNLGO6BOVKVHPD7EKZJ6M5DSK3DNFVHPA3PHSIZMPJK@bootnodes-testnet.megaeth.com" ;;
+        *) echo "No default MEGARETH_DNS_LINK for NETWORK=${NETWORK}; set MEGARETH_DNS_LINK in .env"; exit 1 ;;
+    esac
+fi
+set_env MEGARETH_DNS_LINK "${MEGARETH_DNS_LINK}"
+
+set_env MEGARETH_RPC_MAX_SUBS_PER_CONN 1024
+set_env MEGARETH_MAX_INBOUND_PEERS 200
+set_env MEGARETH_TXPOOL_PENDING_MAX_SIZE 53
+set_env MEGARETH_TXPOOL_QUEUED_MAX_SIZE 131
