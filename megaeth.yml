@@ -64,6 +64,8 @@ services:
         read_only: true
         volume:
           subpath: "snapshot/megaeth-rpc-${CHAIN_VERSION_TAG}/${NETWORK}/genesis.json"
+      # ubuntu:24.04 ships no CA certificates; v2.3.2 builds an HTTPS client for the sequencer at startup.
+      - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
 
     command: >
       bash -c "set -a && source /data/environment.sh && set +a
